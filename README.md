@@ -1,6 +1,14 @@
 # DreamCast 光伏预测
 
-框架实现在 [dreamcast/](dreamcast/)，测试在 [tests/](tests/)，数据和窗口清单在 [data/](data/)。字段协议在 [schemas/](schemas/)，五步中文提示词在 [prompts/](prompts/)，初始世界书在 [worldbook/](worldbook/)。
+## v1.2：单假设、单路推演
+
+本版本用于对比 v1.1 的多路推演：模型每窗只提出一条假设 H1，并执行一次独立推演，其轨迹直接作为正式预测。不再调用自主决策，也不做二次轨迹修订。提示词与程序均强制假设数量为 1，空假设或多假设会报错，不会静默截取。流程为世界理解 → 提出唯一假设 → 单路推演并发布 → 到期反馈。保留案例检索和 A/B 输入协议，推演经验改为直接注入单路推演阶段。不引入 v2.0 的 Patch 重构。
+
+输出保留只有一项的 `hypotheses`、`branches` 数组，正式预测写入顶层 `final_prediction`，不再生成 `decision` 对象；查看器兼容 v1.1 和 v1.2。运行时使用新的 `--run-id`（例如 `v1_2_single`），从相同种子开始，不复用 v1.1 的运行目录。运行清单记录 `version: 1.2`、`hypothesis_count: 1`、`decision_stage: false` 及提示词哈希。`python -B -m dreamcast --version` 可查看版本。
+
+与 v1.1 对照时保持模型、窗口、情境字段、检索设置和初始世界书一致。本版本同时改变假设数量、移除最终决策并调整推演经验的注入位置，比较的是两套流程的整体效果，不能把差异全部归因于分支数量。本版本本身不预设单路优于多路。
+
+框架实现在 [dreamcast/](dreamcast/)，测试在 [tests/](tests/)，数据和窗口清单在 [data/](data/)。字段协议在 [schemas/](schemas/)，四步中文提示词在 [prompts/](prompts/)，初始世界书在 [worldbook/](worldbook/)。`prompts/完整提示词.md` 为 v1.1 历史交互示例，当前执行模板以 `prompts/stage*.txt` 为准。
 
 使用 Python 3.10+ 和 PyYAML。从根目录执行 `python -B -m dreamcast --windows 1` 即可用 Mock 跑两组的首窗。预测和反馈按 `outputs/window_001/A_prediction.json`、`B_prediction.json` 等名称分组保存。重复运行会续跑。真实模型需设置 DREAMCAST_BASE_URL、DREAMCAST_MODEL 及可选的 DREAMCAST_API_KEY，使用 `--provider chat`；需要与其他运行并存时指定 `--run-id`。用 `python -B -m unittest discover -s tests` 运行光伏回归测试。
 

@@ -7,6 +7,7 @@ import re
 
 import yaml
 
+from . import __version__
 from .data_loader import PVData
 from .llm_client import Client, SYSTEM
 from .workflow import run_arm
@@ -15,6 +16,7 @@ from .worldbook import initial_book
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--version", action="version", version=f"DreamCast v{__version__}")
     parser.add_argument("--config",type=Path,default=Path(__file__).resolve().parents[1] / "config.yaml")
     parser.add_argument("--provider",choices=["mock","chat"],default="mock")
     parser.add_argument("--arm",choices=["A","B","both"],default="both")
@@ -46,7 +48,8 @@ def main():
     if args.run_id:
         out = out / args.run_id
     for arm in ["A","B"] if args.arm=="both" else [args.arm]:
-        manifest = {"arm":arm,"provider":args.provider,"model":model,"base_url":url,"seeds":seeds,
+        manifest = {"version":__version__,"hypothesis_count":1,"decision_stage":False,
+                    "arm":arm,"provider":args.provider,"model":model,"base_url":url,"seeds":seeds,
                     "experiment":data.spec,"windows":data.windows,"recent_experiences":size,
                     "prompts_sha256":hashlib.sha256((SYSTEM+"\n"+"\n".join(client.prompts.values())).encode()).hexdigest()}
         if use_retrieval:

@@ -1,5 +1,4 @@
-"""Paired, sequential PV replay with independently simulated branches."""
-from concurrent.futures import ThreadPoolExecutor
+"""Paired, sequential PV replay with one hypothesis and one simulation branch."""
 import fcntl
 import json
 import os
@@ -53,33 +52,26 @@ def forecast(client, window, arm, history, future, previous, book, memory_size):
     hypotheses = invoke(STAGES[1], {**shared, "机制库":book["mechanisms"],
                                    "已有想象经验":recent(book,"context_imagination",memory_size,
                                                          client.experience_case_scores)})["hypotheses"]
-    require(isinstance(hypotheses,list) and 1 <= len(hypotheses) <= 3, "应有一至三条假设")
+    require(isinstance(hypotheses,list) and len(hypotheses) == 1, "必须且只能提出一条假设（H1）")
     for i,h in enumerate(hypotheses,1):
         require(h["hypothesis_id"] == f"H{i}" and type(h["confidence"]) in (float,int) and 0 <= h["confidence"] <= 1,
                 "假设编号或置信度无效")
         require(isinstance(h["mechanism_ids"],list) and all(ref in cards for ref in h["mechanism_ids"]) and
                 all(prose(h[k]) for k in ("context_assumption","mechanism_assumption","consequence")), "假设不完整")
 
-    def simulate(h):
-        return client.call(STAGES[2], {**shared, "本分支假设":h, "对应机制":[cards[k] for k in h["mechanism_ids"]]})
+    hypothesis = hypotheses[0]
+    simulation = client.call(STAGES[2], {**shared, "本分支假设":hypothesis,
+                            "对应机制":[cards[k] for k in hypothesis["mechanism_ids"]],
+                            "已有推演经验":recent(book,"simulation_decision",memory_size,
+                                                  client.experience_case_scores)})
+    trace[STAGES[2]] = [simulation]
     horizon = len(future["rows"])
-    with ThreadPoolExecutor(max_workers=len(hypotheses)) as pool:
-        trace[STAGES[2]] = list(pool.map(simulate, hypotheses))
-    branches = []
-    indexed_branches = []
-    for h,call in zip(hypotheses,trace[STAGES[2]]):
-        result = call["result"]
-        values = curve_values(result["predicted_values"], horizon)
-        require(prose(result["simulation_process"]), "缺少分支推演说明")
-        branch = {**result, "hypothesis_id": h["hypothesis_id"]}
-        indexed_branches.append(branch)
-        branches.append({**branch, "predicted_values": values})
-    decision = invoke(STAGES[3], {**shared, "全部假设":hypotheses,"分支推演":indexed_branches,"机制库":book["mechanisms"],
-                                 "已有决策经验":recent(book,"simulation_decision",memory_size,
-                                                        client.experience_case_scores)})
-    decision = {**decision, "final_prediction": curve_values(decision["final_prediction"], horizon)}
-    require(all(prose(decision[k]) for k in ("decision_reason","final_simulation_process")), "缺少最终决策说明")
-    return {"window":window, "state":current,"hypotheses":hypotheses,"branches":branches,"decision":decision,
+    result = simulation["result"]
+    values = curve_values(result["predicted_values"], horizon)
+    require(prose(result["simulation_process"]), "缺少分支推演说明")
+    branch = {**result, "hypothesis_id":hypothesis["hypothesis_id"], "predicted_values":values}
+    return {"window":window, "state":current,"hypotheses":hypotheses,"branches":[branch],
+            "final_prediction":values,
             "worldbook_at_prediction":book, "calls":trace}
 
 
@@ -88,11 +80,11 @@ def settle(client, record, history, future, actual, forecast_path):
     book = record["worldbook_at_prediction"]
     gt = [row[1] for row in actual["rows"]]
     curves = {b["hypothesis_id"]:b["predicted_values"] for b in record["branches"]}
-    curves["final"] = record["decision"]["final_prediction"]
+    curves["final"] = record["final_prediction"]
     errors = {k:fmean(abs(x-y) for x,y in zip(v,gt,strict=True)) for k,v in curves.items()}
     reveal_label = "揭晓的实发功率" if len(actual["columns"]) == 2 else "揭晓的功率及归档天气"
-    call = client.call(STAGES[4], {"历史观测":history,"发布时可见的未来情境":future,"表征规范":book["standards"],"当时状态":record["state"], "全部假设":record["hypotheses"],
-                                  "分支推演":record["branches"],"最终决策":record["decision"],"机制库":book["mechanisms"],
+    call = client.call(STAGES[3], {"历史观测":history,"发布时可见的未来情境":future,"表征规范":book["standards"],"当时状态":record["state"], "全部假设":record["hypotheses"],
+                                  "分支推演":record["branches"],"正式预测":record["final_prediction"],"机制库":book["mechanisms"],
                                   "已有经验索引":experience_index(book),reveal_label:actual,"各轨迹MAE":errors})
     result = call["result"]
     require(prose(result["feedback_analysis"]) and isinstance(result["experience_updates"],list), "缺少反馈或经验列表")

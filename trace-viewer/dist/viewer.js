@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const stageNames = ["世界理解","提出假设","独立推演","自主决策","到期反馈"];
 const stageCodes = ["1","2.1","2.2","3.1","3.2"];
-const tabNames = ["轨迹总览","五步交互","Worldbook","失败记录"];
+const tabNames = ["轨迹总览","阶段交互","Worldbook","失败记录"];
 const view = {runs:[], run:0, item:null, data:null, tab:0, step:0, branch:0, pane:0, snapshot:"prediction", book:0, version:0, contextOpen:true};
 const graphObservers = [];
 function el(tag, cls, value) {
@@ -32,6 +32,8 @@ function block(parent,label,value,open=true) {
 }
 const run=()=>view.runs[view.run];
 const errors=()=>view.data.stages.reduce((n,s)=>n+s.failures.length,0);
+const stageName=i=>view.data.stages[i].name??stageNames[i];
+const stageCode=i=>view.data.stages[i].code??stageCodes[i];
 function humanTime(n) {
   if (!Number.isFinite(n)) return "—";
   const s=Math.round(n); return Math.floor(s/60)+" 分 "+s%60+" 秒";
@@ -333,18 +335,19 @@ function allFailures() {
   const [p]=panel("失败记录 · "+errors());
   if(!errors()) empty(p,"本条轨迹没有归档的失败记录。");
   view.data.stages.forEach((s,i)=>{if(!s.failures.length)return;
-    const h=add(p,"div","drawerhead heading");add(h,"strong","",stageNames[i]+" · "+s.failures.length);
+    const h=add(p,"div","drawerhead heading");add(h,"strong","",stageName(i)+" · "+s.failures.length);
     btn(h,"查看该步交互",()=>{view.tab=1;view.step=i;view.branch=0;view.pane=0;render();});failures(p,s);
   });
 }
 function interactions() {
-  const [p,h]=panel("五步交互"), code=add(h,"span","muted");
+  const [p,h]=panel("阶段交互"), code=add(h,"span","muted");
+  if(view.step>=view.data.stages.length)view.step=0;
   const steps=add(p,"div","stagebuttons"), bar=add(p,"div","drawerhead");
   const panes=add(bar,"div","toolbar"), branches=add(bar,"div","seg"), content=add(p,"div");
   function refresh() {
     keepViewport(()=>{
       const s=view.data.stages[view.step];
-      code.textContent="Stage "+stageCodes[view.step];
+      code.textContent="Stage "+stageCode(view.step);
       for (const [group,active] of [[steps,view.step],[panes,view.pane],[branches,view.branch]]) {
         Array.from(group.children).forEach((b,i)=>{
           b.classList.toggle("active",i===active);
@@ -366,7 +369,7 @@ function interactions() {
   }
   view.data.stages.forEach((s,i)=>{
     const b=btn(steps,"",()=>chooseStage(i));
-    add(b,"small","","STAGE "+stageCodes[i]);add(b,"strong","",stageNames[i]);if(s.failures.length)add(b,"em",""," · "+s.failures.length+" 失败");
+    add(b,"small","","STAGE "+stageCode(i));add(b,"strong","",stageName(i));if(s.failures.length)add(b,"em",""," · "+s.failures.length+" 失败");
   });
   ["输入 Prompt","模型输出","失败记录"].forEach((name,i)=>btn(panes,name,()=>{view.pane=i;refresh();}));
   function renderBranches() {

@@ -8,7 +8,7 @@ import yaml
 
 from dreamcast.data_loader import PVData
 from dreamcast.llm_client import Client, STAGES
-from dreamcast.workflow import run_arm
+from dreamcast.workflow import forecast, run_arm
 from dreamcast.world_state import curve_values
 from dreamcast.worldbook import initial_book, revised_book, record_experiences
 
@@ -16,6 +16,34 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PVReplayTest(unittest.TestCase):
+    def test_forecast_rejects_missing_or_multiple_hypotheses(self):
+        class InvalidHypotheses(Client):
+            def __init__(self, count, identifier="H1"):
+                super().__init__(ROOT / "prompts")
+                self.count, self.identifier = count, identifier
+                self.called = []
+
+            def call(self, stage, inputs):
+                self.called.append(stage)
+                call = super().call(stage, inputs)
+                if stage == "stage2_imagination":
+                    hypothesis = call["result"]["hypotheses"][0]
+                    call["result"]["hypotheses"] = [
+                        dict(hypothesis, hypothesis_id=self.identifier if i == 0 else f"H{i+1}")
+                        for i in range(self.count)]
+                return call
+
+        data = PVData(yaml.safe_load((ROOT / "config.yaml").read_text())["experiment"], ROOT)
+        window = data.windows[0]
+        history, future = data.inputs(window, "A")
+        for count, identifier in [(0, "H1"), (2, "H1"), (3, "H1"), (1, "H2")]:
+            with self.subTest(count=count, identifier=identifier):
+                client = InvalidHypotheses(count, identifier)
+                with self.assertRaises(ValueError):
+                    forecast(client, window, "A", history, future, None,
+                             initial_book(ROOT / "worldbook"), 3)
+                self.assertEqual(client.called, ["stage1_understanding", "stage2_imagination"])
+
     def test_forecast_indices(self):
         self.assertEqual(curve_values([[0, -0.1], [1, 0]], 2), [-0.1, 0])
         for points in ([[0, 1]], [[0, 1], [0, 2]], [[1, 1], [0, 2]],
@@ -44,7 +72,12 @@ class PVReplayTest(unittest.TestCase):
 
     def test_updates_are_replayed_once_and_arms_are_isolated(self):
         class SeedMechanism(Client):
+            def __init__(self, prompt_dir):
+                super().__init__(prompt_dir)
+                self.called = []
+
             def call(self, stage, inputs):
+                self.called.append(stage)
                 call = super().call(stage, inputs)
                 if stage == STAGES[0]:
                     rows = inputs["历史观测"]["rows"]
@@ -72,6 +105,16 @@ class PVReplayTest(unittest.TestCase):
                 run_arm(data,client,path,arm,2,seeds,3,{"arm":arm})
                 p1,p2 = [json.loads((path/f"window_{i:03}/{arm}_prediction.json").read_text()) for i in (1,2)]
                 for window, prediction in zip(data.windows, (p1, p2)):
+                    self.assertEqual([h["hypothesis_id"] for h in prediction["hypotheses"]], ["H1"])
+                    self.assertEqual([b["hypothesis_id"] for b in prediction["branches"]], ["H1"])
+                    self.assertEqual(list(prediction["calls"]),
+                                     ["stage1_understanding", "stage2_imagination", "stage2_simulation"])
+                    self.assertNotIn("decision", prediction)
+                    simulation, = prediction["calls"]["stage2_simulation"]
+                    self.assertEqual(prediction["final_prediction"], prediction["branches"][0]["predicted_values"])
+                    self.assertEqual(prediction["final_prediction"],
+                                     [point[1] for point in simulation["result"]["predicted_values"]])
+                    self.assertEqual(len(prediction["final_prediction"]), 96)
                     standards = prediction["worldbook_at_prediction"]["standards"]
                     template = deepcopy(standards)
                     features = {feature["name"]: feature for feature in template["feature_definitions"]}
@@ -98,7 +141,7 @@ class PVReplayTest(unittest.TestCase):
                 self.assertIn("末次功率读数", inherited["inferred_state"]["mechanism_effects"][0]["evidence"])
                 self.assertEqual(len(p2["worldbook_at_prediction"]["mechanisms"][0]["evidence"]),2)
                 self.assertEqual(len(p2["worldbook_at_prediction"]["experiences"]),1)
-                for stage in STAGES[1:4]:
+                for stage in STAGES[1:3]:
                     calls = p1["calls"][stage]
                     for call in calls if isinstance(calls,list) else [calls]:
                         future = call["messages"][1]["content"].split("预测窗口情境\n",1)[1].split("\n\n",1)[0].splitlines()
@@ -121,7 +164,7 @@ class PVReplayTest(unittest.TestCase):
                     for call in calls if isinstance(calls, list) else [calls]:
                         content = call["messages"][1]["content"]
                         self.assertEqual(content.split("历史观测\n", 1)[1].split("\n\n", 1)[0], expected)
-                for calls in [*(p2["calls"][stage] for stage in STAGES[1:4]), feedback["call"]]:
+                for calls in [*(p2["calls"][stage] for stage in STAGES[1:3]), feedback["call"]]:
                     for call in calls if isinstance(calls, list) else [calls]:
                         content = call["messages"][1]["content"]
                         reference = content.split("表征规范\n", 1)[1].split("\n\n", 1)[0]
@@ -141,12 +184,18 @@ class PVReplayTest(unittest.TestCase):
                               feedback["call"]["messages"][1]["content"])
                 self.assertIn(label + "\n" + matrix + "\n\n", feedback["call"]["messages"][1]["content"])
                 exp, = feedback["worldbook_after"]["experiences"]
+                self.assertEqual(feedback["mae"]["H1"], feedback["mae"]["final"])
+                simulation_prompt = p2["calls"]["stage2_simulation"][0]["messages"][1]["content"]
+                supplied_experiences = json.loads(simulation_prompt.split("已有推演经验\n", 1)[1].split("\n\n", 1)[0])
+                self.assertEqual([entry["experience_id"] for entry in supplied_experiences], ["E_001"])
                 self.assertEqual(exp["experience_id"], "E_001")
                 self.assertEqual([c["window_id"] for c in exp["cases"]], ["W01", "W02"])
                 self.assertEqual([c["process_record"] for c in exp["cases"]],
                                  [f"window_{n:03}/{arm}_prediction.json" for n in (1,2)])
                 before = (path/f"window_002/{arm}_feedback.json").read_bytes()
+                calls_before_resume = list(client.called)
                 run_arm(data,client,path,arm,2,seeds,3,{"arm":arm})
+                self.assertEqual(client.called, calls_before_resume)
                 self.assertEqual(before,(path/f"window_002/{arm}_feedback.json").read_bytes())
                 book = p2["worldbook_at_prediction"]
                 card = book["mechanisms"][0]
@@ -156,3 +205,5 @@ class PVReplayTest(unittest.TestCase):
                 self.assertEqual(revised,book)
             self.assertEqual(seeds["mechanisms"],[])
             self.assertEqual(seeds["experiences"],[])
+            self.assertEqual(client.called, ["stage1_understanding", "stage2_imagination",
+                                             "stage2_simulation", "stage3_feedback"] * 4)

@@ -12,7 +12,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from .case_retrieval import top_cases
 
 SYSTEM = ("你在为光伏电站建立用于预测的世界模型。"
-          "DreamCast 先根据历史观测建立当前世界状态，再提出未来假设并分别推演，综合各分支作出预测；真实结果揭晓后复盘预测，更新机制与经验。"
+          "DreamCast 先根据历史观测建立当前世界状态，再提出唯一一条未来假设并进行单路推演，直接将推演轨迹作为正式预测；真实结果揭晓后复盘预测，更新机制与经验。"
           "世界状态表示 end_time 所示时刻的可观测运行情况和可能存在的内部物理或社会状态。涉及具体观测或推演时段时，沿用矩阵时钟，时间戳统一写成 YYYY-MM-DD HH:MM，例如 2024-09-08 23:45。"
           "机制是目标变量自身的变化规律以及多元情境信息对目标变量的复杂作用机理。"
           "只输出本阶段要求的字段。字段表中标为‘是’的字段按示例层级填写；标为‘否’的字段由程序提供或补齐，请从回复中省略。"
@@ -26,7 +26,7 @@ SYSTEM = ("你在为光伏电站建立用于预测的世界模型。"
           "persistent_snow_proxy 表示雪深超过 0.01 m 的持续积雪代理，前三项 1 表示触发、0 表示未触发。"
           "icing_risk_score 是满足结冰相关条件的比例，范围为 0–1，不能据此认定设备已经结冰。"
           "未来矩阵中没有情境列时，未来天气和事件未知。")
-STAGES = ("stage1_understanding", "stage2_imagination", "stage2_simulation", "stage3_decision", "stage3_feedback")
+STAGES = ("stage1_understanding", "stage2_imagination", "stage2_simulation", "stage3_feedback")
 
 
 def render_standards(standards, include_calculation):
@@ -110,7 +110,7 @@ class Client:
             ("{{state_field_definitions}}", "world_state.md", "状态快照字段定义"),
             ("{{mechanism_field_definitions}}", "world_mechanisms.md", "K2 机制卡字段定义"),
             ("{{hypothesis_field_definitions}}", "hypotheses.md", "未来假设字段定义"),
-            ("{{experience_field_definitions}}", "experiences.md", "K3 想象与决策经验字段定义"),
+            ("{{experience_field_definitions}}", "experiences.md", "K3 想象与推演经验字段定义"),
         ):
             schema = (schema_dir / file).read_text()
             definitions = schema.split("## 字段定义\n", 1)[1].split("\n## ", 1)[0].strip()
@@ -166,18 +166,12 @@ def fixture(stage, p):
                 "inferred_state":{"latent_states":[],"mechanism_effects":[]}},
                 "mechanism_updates":[]}
     if stage == STAGES[1]:
-        return {"hypotheses":[{"hypothesis_id": k,"context_assumption":"流程占位","mechanism_ids":[],
-                "mechanism_assumption":"模拟假设","consequence":"示例轨迹接近昨日同期","confidence":0.5}
-                for k in ("H1","H2")]}
+        return {"hypotheses":[{"hypothesis_id": "H1","context_assumption":"流程占位","mechanism_ids":[],
+                "mechanism_assumption":"模拟假设","consequence":"示例轨迹接近昨日同期","confidence":0.5}]}
     if stage == STAGES[2]:
         values = [row[1] for row in p["历史观测"]["rows"]]
-        if p["本分支假设"]["hypothesis_id"] == "H2":
-            values = [0.9*x for x in values]
         return {"simulation_process":"流程示例：沿用上一日曲线形状。",
                 "predicted_values":[[step, value] for step, value in enumerate(values)]}
-    if stage == STAGES[3]:
-        return {"decision_reason":"固定选第一条以检查流程。","final_simulation_process":"沿用第一条分支。",
-                "final_prediction":p["分支推演"][0]["predicted_values"]}
     return {"feedback_analysis":"模拟结算，仅测试输入和存储。","experience_updates":[
             {"experience_id":"E_001","action":"revise" if any(
                 e["experience_id"] == "E_001" for e in p["已有经验索引"]) else "add","category": "simulation_decision","outcome_feedback":"已对齐真实功率。",

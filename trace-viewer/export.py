@@ -9,6 +9,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 STAGES = ["stage1_understanding", "stage2_imagination", "stage2_simulation", "stage3_decision", "stage3_feedback"]
+STAGE_NAMES = ["世界理解", "提出假设", "独立推演", "自主决策", "到期反馈"]
+STAGE_CODES = ["1", "2.1", "2.2", "3.1", "3.2"]
 PV_EVENT_FIELDS = ("station_precipitation_any", "high_dust_proxy", "persistent_snow_proxy", "icing_risk_score")
 
 
@@ -65,15 +67,19 @@ def pv_event_data(config, data_root):
         }
 
 
-def sample(folder, arm, window, failures, stats, target, weather_fields, event_data):
+def sample(folder, arm, window, failures, stats, target, weather_fields, event_data, decision_stage=True):
     pred = read(folder / f"{arm}_prediction.json", {})
     feedback = read(folder / f"{arm}_feedback.json", {})
     calls = {**pred.get("calls", {}), STAGES[-1]: feedback.get("call")}
-    stages = {key: {"calls": [], "failures": [], "unmatched": []} for key in STAGES}
+    has_decision = decision_stage and "final_prediction" not in pred
+    stages = {key: {"name":name, "code":"3" if key == STAGES[-1] and not has_decision else code,
+                    "calls": [], "failures": [], "unmatched": []}
+              for key, name, code in zip(STAGES, STAGE_NAMES, STAGE_CODES)
+              if key != "stage3_decision" or has_decision}
     raws = {}
     for f in sorted((folder / "model_responses").glob(f"{arm}_*.json")):
         raw = read(f)
-        stage = next((s for s in STAGES if f.name.startswith(f"{arm}_{s}_")), None)
+        stage = next((s for s in stages if f.name.startswith(f"{arm}_{s}_")), None)
         if stage:
             raws[f.name] = (stage, raw)
     for e in failures:
@@ -136,7 +142,8 @@ def sample(folder, arm, window, failures, stats, target, weather_fields, event_d
             "forecast_times": future_times, "context": {"series": series, "events": events},
             "window": pred.get("window", window), "arm":arm, "stages":list(stages.values()), "stats":stats,
             "actual":actual.get("rows", []), "mae":feedback.get("mae", {}),
-            "final":pred.get("decision", {}).get("final_prediction", []), "branches":pred.get("branches", []),
+            "final":pred.get("final_prediction", pred.get("decision", {}).get("final_prediction", [])),
+            "branches":pred.get("branches", []),
             "books":{"prediction":pred.get("worldbook_at_prediction"), "feedback":feedback.get("worldbook_after")}}
 
 
@@ -174,7 +181,7 @@ def export(root, dest, data_root):
                 arm_config = m["experiment"]
                 item = sample(folder, arm, window, [e for e in errors if e["arm"] == arm and e["window"] == key],
                               stats.get((arm, key), {}), arm_config["target"], arm_config.get("history_weather_fields", []),
-                              event_data)
+                              event_data, decision_stage=m.get("decision_stage", True))
                 path = Path(run.name) / f"{folder.name}_{arm}.json"
                 write(dest/path, item)
                 experiment["samples"].append({"window":key,"arm":arm,"date":window["target_start"].split()[0],"file":path.as_posix(),
