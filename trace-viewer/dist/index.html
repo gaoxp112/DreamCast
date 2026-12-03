@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#5846c7"><title>DreamCast · 轨迹分析</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><div class="brand"><span class="brandmark">∿</span> DreamCast</div><span class="divider"></span><span>轨迹分析工作台</span><span class="topright"><i></i> 实验归档</span></header>
+<div class="layout"><aside><div class="sidehead">实验目录</div><label for="runs">当前实验</label><select id="runs"></select><div id="runInfo"></div><div class="sidehead samples">样本窗口 <span id="winCount"></span></div><nav id="windows"></nav></aside>
+<main><div id="notice" role="status">正在读取实验归档…</div><div id="workspace" hidden>
+<div class="crumb">实验目录 <b> / </b><span id="crumbRun"></span><b> / </b><span id="crumbWindow"></span></div>
+<div class="titleline"><div><h1 id="title"></h1><div id="subtitle" class="sub"></div></div><div id="arms" class="seg"></div></div>
+<nav id="tabs" class="tabs"></nav><section id="body"></section>
+</div></main></div>
+<script src="viewer.js" defer></script></body></html>

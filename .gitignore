@@ -1,0 +1,13 @@
+__pycache__/
+outputs/*.lock
+outputs/*_manifest.json
+outputs/*/
+/lucen_deepseek
+outputs/*.log
+outputs/*.pid
+outputs/.*.lock
+/trace-viewer/.openai/
+/trace-viewer/dist/data/
+.env
+.env.*
+!.env.example

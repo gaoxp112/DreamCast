@@ -1,0 +1,157 @@
+{
+  "explanation": "该规范中给出了一些已经计算好的特征，包括本窗口计算的值以及在整个训练段250个完整历史日逐日计算后的P25和P75，作为整体的参照，低于P25可描述为偏低，高于P75可描述为偏高。",
+  "feature_definitions": [
+    {
+      "name": "mean_power",
+      "definition": "日均功率",
+      "calculation": "将历史窗口内的实发功率相加，再除以观测点数。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 3.6624,
+        "p75": 7.3199
+      }
+    },
+    {
+      "name": "peak_power",
+      "definition": "日峰值功率",
+      "calculation": "取历史窗口内所有实发功率读数中的最大值。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 19.3025,
+        "p75": 25.11
+      }
+    },
+    {
+      "name": "peak_time",
+      "definition": "峰值首次出现时刻",
+      "calculation": "按时间顺序找到历史窗口内功率首次达到峰值的观测点，取该点的时间。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": "11:45",
+        "p75": "12:45"
+      }
+    },
+    {
+      "name": "power_step_variability",
+      "definition": "15 分钟功率变化的平均幅度",
+      "calculation": "每隔 15 分钟计算一次本次功率与上次功率之差，取这些差的绝对值再求平均。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 0.5577,
+        "p75": 0.9024
+      }
+    },
+    {
+      "name": "largest_power_change_15min",
+      "definition": "15 分钟最大功率变化（起止时间、带符号差值）",
+      "calculation": "逐对比较相邻功率读数，选出变化绝对值最大的 15 分钟区间。并列时取最早的一段，记录起止时间和末值减起值的带符号功率差。",
+      "current_window_value": null,
+      "training_reference": {
+        "begin_time": {
+          "p25": "10:45",
+          "p75": "14:45"
+        },
+        "end_time": {
+          "p25": "11:00",
+          "p75": "15:00"
+        },
+        "change": {
+          "p25": -6.6675,
+          "p75": 4.3225
+        }
+      }
+    },
+    {
+      "name": "power_trend_by_period",
+      "definition": "分时段功率斜率（功率单位/小时）",
+      "calculation": "分别取 06:00 至 10:00、10:00 至 14:00、14:00 至 18:00 的功率观测，各段包含起点、排除终点。用最小二乘法拟合功率随时间（小时）变化的直线，取各段斜率。",
+      "current_window_value": null,
+      "training_reference": {
+        "06:00–10:00": {
+          "p25": 2.8133,
+          "p75": 5.4006
+        },
+        "10:00–14:00": {
+          "p25": -0.6769,
+          "p75": 1.0332
+        },
+        "14:00–18:00": {
+          "p25": -5.6903,
+          "p75": -1.7773
+        }
+      }
+    },
+    {
+      "name": "power_roughness_15min",
+      "definition": "相邻功率差的平均变化幅度",
+      "calculation": "先求每个相邻 15 分钟区间的带符号功率差，再求相邻两个功率差之差，取绝对值后对全窗求平均。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 0.3478,
+        "p75": 1.0875
+      }
+    },
+    {
+      "name": "candidate_period_steps",
+      "definition": "候选周期（步）",
+      "calculation": "先将每个功率读数减去全窗均值，再计算不同滞后步数的自相关。在 2 步至半个窗口之间，选择严格高于左右相邻值的最高正峰，取其滞后步数。并列时取较短周期，窗口不足 4 点、功率恒定或没有正峰时填 null。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 7,
+        "p75": 20.25,
+        "valid_windows": 22,
+        "total_windows": 250
+      }
+    },
+    {
+      "name": "mean_shortwave_radiation",
+      "definition": "日均总短波辐射（W/m²）",
+      "calculation": "将历史窗口内的总短波辐射读数相加，再除以观测点数。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 142.0324,
+        "p75": 266.4989
+      }
+    },
+    {
+      "name": "shortwave_change_at_largest_power_change",
+      "definition": "功率最大变化区间的短波辐射差（W/m²）",
+      "calculation": "找到功率变化绝对值最大的相邻 15 分钟区间，并列时取最早的一段。用区间末尾的总短波辐射减去开头的总短波辐射，保留正负号。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": -25.2143,
+        "p75": 19.6875
+      }
+    },
+    {
+      "name": "mean_station_direct_radiation",
+      "definition": "日均三站直接辐射",
+      "calculation": "取本窗全部 96 个 station_direct_radiation_fused 读数的算术平均。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 82.9332,
+        "p75": 206.2753
+      }
+    },
+    {
+      "name": "mean_sunshine_duration",
+      "definition": "日均过去一小时日照时长（秒）",
+      "calculation": "取本窗全部 96 个 sunshine_duration_fused 读数的算术平均。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 1332.9262,
+        "p75": 1851.0682
+      }
+    },
+    {
+      "name": "mean_high_cloud_cover",
+      "definition": "日均高云覆盖率（%）",
+      "calculation": "取本窗全部 96 个 cloud_cover_high_fused 读数的算术平均。",
+      "current_window_value": null,
+      "training_reference": {
+        "p25": 5.1361,
+        "p75": 61.5195
+      }
+    }
+  ]
+}

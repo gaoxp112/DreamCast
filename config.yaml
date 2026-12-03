@@ -1,0 +1,39 @@
+experiment:
+  dataset: iFLYTEK-PV
+  data_csv: data/iFLYTEK-PV.csv
+  csv_sha256: d3c86b31ac0628c384a70b9b67c990d8ac816c35898fd88bbe15fdbfe44fbf0b
+  split: validation
+  window_manifest: data/windows.csv
+  frequency_minutes: 15
+  history_steps: 96
+  horizon_steps: 96
+  stride_steps: 96
+  time_field: date
+  target: real_power
+  history_weather_fields: &context_fields
+  - station_direct_radiation_fused
+  - diffuse_radiation_fused
+  - direct_normal_irradiance_fused
+  - shortwave_radiation_fused
+  - sunshine_duration_fused
+  - cloud_cover_high_fused
+  - cloud_cover_mid_fused
+  - cloud_cover_fused
+  - relative_humidity_2m_fused
+  - temperature_2m_fused
+  - station_precipitation_any
+  - high_dust_proxy
+  - persistent_snow_proxy
+  - icing_risk_score
+  arms:
+    A:
+      future_weather_fields: *context_fields
+    B:
+      future_weather_fields: []
+  future_timestamps_in_both_arms: true
+  worldbook_shared_between_arms: false
+prompts: prompts
+worldbook: worldbook
+outputs: outputs
+recent_experiences: 3
+case_retrieval: true
